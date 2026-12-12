@@ -108,6 +108,7 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   planetTeleporters: [],
   borderDistanceM: PLANET_SURFACE_RADIUS - 22,
   insideHabPod: false,
+  insideHabPodName: null,
   nearHabPod: false,
   minimap: {
     planetRadius: PLANET_SURFACE_RADIUS,

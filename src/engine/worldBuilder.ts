@@ -481,7 +481,7 @@ export function buildProceduralWorld(
   root.add(oceanMesh);
 
   // 5B. GEOLOGICAL ROCK OUTCROPS & BOULDER CLUSTERS (Composite 3-part InstancedMesh)
-  const rockCount = 440;
+  const rockCount = 210;
   const rockMain = new THREE.DodecahedronGeometry(1.45, 0);
   rockMain.scale(1.25, 0.92, 1.05);
   rockMain.translate(0, 0.8, 0);
@@ -519,13 +519,13 @@ export function buildProceduralWorld(
   const cRockMix = new THREE.Color();
   let placedRocks = 0;
   let rockGuard = 0;
-  while (placedRocks < rockCount && rockGuard < rockCount * 5) {
+  while (placedRocks < rockCount && rockGuard < rockCount * 6) {
     rockGuard++;
     const angle = rng() * Math.PI * 2;
     const dist =
-      placedRocks < 45
-        ? 32 + rng() * 155
-        : 90 + Math.sqrt(rng()) * (PLANET_SURFACE_RADIUS - 130);
+      placedRocks < 18
+        ? 40 + rng() * 145
+        : 105 + Math.sqrt(rng()) * (PLANET_SURFACE_RADIUS - 145);
     const rx = Math.cos(angle) * dist;
     const rz = Math.sin(angle) * dist;
     const ry = sampleGridTerrainHeight(terrainGrid, rx, rz);
@@ -650,9 +650,9 @@ export function buildProceduralWorld(
     guard++;
     const angle = rng() * Math.PI * 2;
     const dist =
-      placedFlora < 24
-        ? 18 + rng() * 110
-        : 20 + Math.sqrt(rng()) * (PLANET_SURFACE_RADIUS - 80);
+      placedFlora < 12
+        ? 34 + rng() * 115
+        : 55 + Math.sqrt(rng()) * (PLANET_SURFACE_RADIUS - 115);
     const fx = Math.cos(angle) * dist;
     const fz = Math.sin(angle) * dist;
     if (citySet.cities.some((c) => Math.hypot(fx - c.x, fz - c.z) < 26)) continue;
@@ -718,7 +718,7 @@ export function buildProceduralWorld(
   root.add(trunkInst, gillInst, canopyInst);
 
   // 6B. SECONDARY ALIEN FLORA: CORAL-PALM SPIRAL STALKS + GLOWING GROUND SHRUB CLUSTERS
-  const palmCount = 220;
+  const palmCount = 110;
   const palmStemRaw = new THREE.CylinderGeometry(0.18, 0.42, 4.6, 7);
   palmStemRaw.translate(0, 2.3, 0);
   const palmStemGeo = palmStemRaw.toNonIndexed();
@@ -754,9 +754,9 @@ export function buildProceduralWorld(
     palmGuard++;
     const angle = rng() * Math.PI * 2;
     const dist =
-      placedPalms < 24
-        ? 22 + rng() * 140
-        : 80 + Math.sqrt(rng()) * (PLANET_SURFACE_RADIUS - 120);
+      placedPalms < 10
+        ? 36 + rng() * 145
+        : 95 + Math.sqrt(rng()) * (PLANET_SURFACE_RADIUS - 135);
     const px = Math.cos(angle) * dist;
     const pz = Math.sin(angle) * dist;
     if (citySet.cities.some((c) => Math.hypot(px - c.x, pz - c.z) < 26)) continue;
@@ -812,7 +812,7 @@ export function buildProceduralWorld(
   palmInst.computeBoundingSphere();
   root.add(palmInst);
 
-  const shrubCount = 260;
+  const shrubCount = 130;
   const shrubBulbA = new THREE.DodecahedronGeometry(0.68, 0);
   shrubBulbA.scale(1.15, 0.75, 1.15);
   shrubBulbA.translate(0, 0.45, 0);
@@ -835,15 +835,16 @@ export function buildProceduralWorld(
     }),
   );
   const shrubInst = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubCount);
+  shrubInst.frustumCulled = false;
   let placedShrubs = 0;
   let shrubGuard = 0;
   while (placedShrubs < shrubCount && shrubGuard < shrubCount * 6) {
     shrubGuard++;
     const angle = rng() * Math.PI * 2;
     const dist =
-      placedShrubs < 35
-        ? 16 + rng() * 145
-        : 60 + Math.sqrt(rng()) * (PLANET_SURFACE_RADIUS - 90);
+      placedShrubs < 14
+        ? 28 + rng() * 135
+        : 75 + Math.sqrt(rng()) * (PLANET_SURFACE_RADIUS - 110);
     const sx = Math.cos(angle) * dist;
     const sz = Math.sin(angle) * dist;
     if (citySet.cities.some((c) => Math.hypot(sx - c.x, sz - c.z) < 22)) continue;
@@ -914,9 +915,9 @@ export function buildProceduralWorld(
     const angle = rng() * Math.PI * 2;
     // Ensure a generous cluster near spawn vista, and distribute remaining crystals across continents
     const dist =
-      cIdx < 28
-        ? 24 + rng() * 135
-        : 120 + Math.sqrt(rng()) * (PLANET_SURFACE_RADIUS - 180);
+      cIdx < 12
+        ? 36 + rng() * 135
+        : 130 + Math.sqrt(rng()) * (PLANET_SURFACE_RADIUS - 190);
     const cx = Math.cos(angle) * dist;
     const cz = Math.sin(angle) * dist;
     const cy = sampleGridTerrainHeight(terrainGrid, cx, cz);
@@ -1302,30 +1303,33 @@ export function buildProceduralWorld(
   const hengeSlabGeo = trackGeo(new THREE.BoxGeometry(1.6, 6.8, 1.2));
   const hengeCapGeo = trackGeo(new THREE.BoxGeometry(4.8, 0.95, 1.5));
 
+  const placedFeatureCoords: Array<{ x: number; z: number }> = [];
   const placeFeatureSpot = (
     minDist: number,
     maxDist: number,
     fixedAngle?: number,
     allowNearWater = false,
   ) => {
-    for (let tries = 0; tries < 24; tries++) {
+    for (let tries = 0; tries < 28; tries++) {
       const a = fixedAngle !== undefined && tries === 0 ? fixedAngle : rng() * Math.PI * 2;
       const d = tries === 0 && fixedAngle !== undefined ? minDist : minDist + rng() * (maxDist - minDist);
       const fx = Math.cos(a) * d;
       const fz = Math.sin(a) * d;
-      if (citySet.cities.some((c) => Math.hypot(fx - c.x, fz - c.z) < 36)) continue;
+      if (citySet.cities.some((c) => Math.hypot(fx - c.x, fz - c.z) < 44)) continue;
+      if (placedFeatureCoords.some((p) => Math.hypot(fx - p.x, fz - p.z) < 34)) continue;
       const fy = sampleGridTerrainHeight(terrainGrid, fx, fz);
       const fw = samplePlanetSurfaceWaterY(planet, fx, fz);
       if (!allowNearWater && fy < fw + 0.6) continue;
+      placedFeatureCoords.push({ x: fx, z: fz });
       return { x: fx, y: fy, z: fz, yaw: rng() * Math.PI * 2 };
     }
     return null;
   };
 
-  // 1) 7 Natural Stone Archways (Landmark #0 sits right in the forward spawn vista!)
-  for (let i = 0; i < 7; i++) {
+  // 1) 5 Natural Stone Archways (Landmark #0 sits right in the forward spawn vista!)
+  for (let i = 0; i < 5; i++) {
     const spot = placeFeatureSpot(
-      i === 0 ? 74 : 165,
+      i === 0 ? 86 : 185,
       i === 0 ? 78 : PLANET_SURFACE_RADIUS - 190,
       i === 0 ? -Math.PI * 0.34 : undefined,
     );
@@ -1365,10 +1369,10 @@ export function buildProceduralWorld(
     });
   }
 
-  // 2) 12 Colossal Crystal Spires
-  for (let i = 0; i < 12; i++) {
+  // 2) 8 Colossal Crystal Spires
+  for (let i = 0; i < 8; i++) {
     const spot = placeFeatureSpot(
-      i === 0 ? 115 : 140,
+      i === 0 ? 128 : 165,
       i === 0 ? 130 : PLANET_SURFACE_RADIUS - 160,
       i === 0 ? -Math.PI * 0.62 : undefined,
     );
@@ -1402,10 +1406,10 @@ export function buildProceduralWorld(
     });
   }
 
-  // 3) 10 Geothermal / Volcanic Geyser Vents
-  for (let i = 0; i < 10; i++) {
+  // 3) 6 Geothermal / Volcanic Geyser Vents
+  for (let i = 0; i < 6; i++) {
     const spot = placeFeatureSpot(
-      i === 0 ? 84 : 110,
+      i === 0 ? 94 : 135,
       i === 0 ? 92 : PLANET_SURFACE_RADIUS - 160,
       i === 0 ? -Math.PI * 0.56 : undefined,
       true,
@@ -1436,10 +1440,10 @@ export function buildProceduralWorld(
     });
   }
 
-  // 4) 6 Crashed Alien Freighter / Ship Wrecks
-  for (let i = 0; i < 6; i++) {
+  // 4) 4 Crashed Alien Freighter / Ship Wrecks
+  for (let i = 0; i < 4; i++) {
     const spot = placeFeatureSpot(
-      i === 0 ? 112 : 195,
+      i === 0 ? 128 : 210,
       i === 0 ? 120 : PLANET_SURFACE_RADIUS - 180,
       i === 0 ? -Math.PI * 0.42 : undefined,
     );
@@ -1470,9 +1474,9 @@ export function buildProceduralWorld(
     });
   }
 
-  // 5) 7 Floating Ancient Obelisks
-  for (let i = 0; i < 7; i++) {
-    const spot = placeFeatureSpot(145, PLANET_SURFACE_RADIUS - 170);
+  // 5) 5 Floating Ancient Obelisks
+  for (let i = 0; i < 5; i++) {
+    const spot = placeFeatureSpot(165, PLANET_SURFACE_RADIUS - 170);
     if (!spot) continue;
     const g = new THREE.Group();
     g.position.set(spot.x, spot.y - 0.1, spot.z);
@@ -1504,9 +1508,9 @@ export function buildProceduralWorld(
     });
   }
 
-  // 6) 14 Giant Elder Mega-Flora Mushrooms/Canopies
-  for (let i = 0; i < 14; i++) {
-    const spot = placeFeatureSpot(95, PLANET_SURFACE_RADIUS - 140);
+  // 6) 8 Giant Elder Mega-Flora Mushrooms/Canopies
+  for (let i = 0; i < 8; i++) {
+    const spot = placeFeatureSpot(125, PLANET_SURFACE_RADIUS - 140);
     if (!spot) continue;
     const sc = 0.9 + rng() * 0.5;
     const g = new THREE.Group();
@@ -1533,9 +1537,9 @@ export function buildProceduralWorld(
     });
   }
 
-  // 7) 5 Ancient Stone Henge Rings
-  for (let i = 0; i < 5; i++) {
-    const spot = placeFeatureSpot(175, PLANET_SURFACE_RADIUS - 200);
+  // 7) 4 Ancient Stone Henge Rings
+  for (let i = 0; i < 4; i++) {
+    const spot = placeFeatureSpot(190, PLANET_SURFACE_RADIUS - 200);
     if (!spot) continue;
     const g = new THREE.Group();
     g.position.set(spot.x, spot.y - 0.2, spot.z);
@@ -1582,10 +1586,10 @@ export function buildProceduralWorld(
   const zigMidGeo = trackGeo(new THREE.BoxGeometry(9.2, 2.1, 9.2));
   const zigTopGeo = trackGeo(new THREE.BoxGeometry(5.6, 2.0, 5.6));
   const zigCapGeo = trackGeo(new THREE.OctahedronGeometry(1.35, 0));
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     const spot = placeFeatureSpot(
-      i === 0 ? 128 : 180,
-      i === 0 ? 142 : PLANET_SURFACE_RADIUS - 190,
+      i === 0 ? 142 : 200,
+      i === 0 ? 160 : PLANET_SURFACE_RADIUS - 190,
       i === 0 ? -Math.PI * 0.48 : undefined,
     );
     if (!spot) continue;
@@ -1623,8 +1627,8 @@ export function buildProceduralWorld(
   const resRingOuterGeo = trackGeo(new THREE.TorusGeometry(5.2, 0.55, 8, 28));
   const resRingInnerGeo = trackGeo(new THREE.TorusGeometry(4.15, 0.2, 8, 28));
   const resPylonGeo = trackGeo(new THREE.BoxGeometry(1.4, 8.6, 1.4));
-  for (let i = 0; i < 5; i++) {
-    const spot = placeFeatureSpot(140, PLANET_SURFACE_RADIUS - 180);
+  for (let i = 0; i < 4; i++) {
+    const spot = placeFeatureSpot(155, PLANET_SURFACE_RADIUS - 180);
     if (!spot) continue;
     const g = new THREE.Group();
     g.position.set(spot.x, spot.y - 0.3, spot.z);
@@ -1673,10 +1677,10 @@ export function buildProceduralWorld(
   craterRimGeo.rotateX(Math.PI / 2);
   const craterFloorGeo = trackGeo(new THREE.CylinderGeometry(4.8, 5.2, 0.45, 16));
   const craterCoreGeo = trackGeo(new THREE.OctahedronGeometry(1.75, 0));
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 4; i++) {
     const spot = placeFeatureSpot(
-      i === 0 ? 96 : 130,
-      i === 0 ? 114 : PLANET_SURFACE_RADIUS - 170,
+      i === 0 ? 108 : 150,
+      i === 0 ? 126 : PLANET_SURFACE_RADIUS - 170,
       i === 0 ? -Math.PI * 0.25 : undefined,
     );
     if (!spot) continue;
@@ -1710,8 +1714,8 @@ export function buildProceduralWorld(
   const blossomTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.65, 1.35, 10.5, 6));
   const blossomPetalGeo = trackGeo(new THREE.ConeGeometry(1.15, 4.4, 5));
   const blossomStamenGeo = trackGeo(new THREE.OctahedronGeometry(1.0, 0));
-  for (let i = 0; i < 8; i++) {
-    const spot = placeFeatureSpot(90, PLANET_SURFACE_RADIUS - 150);
+  for (let i = 0; i < 5; i++) {
+    const spot = placeFeatureSpot(115, PLANET_SURFACE_RADIUS - 150);
     if (!spot) continue;
     const g = new THREE.Group();
     g.position.set(spot.x, spot.y - 0.2, spot.z);

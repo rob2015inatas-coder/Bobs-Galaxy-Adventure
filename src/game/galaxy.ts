@@ -619,9 +619,9 @@ export function generatePlanet(
     moonCount: 1 + Math.floor(rng() * 3),
     sentinelLevel,
     temperatureC: Math.round(baseTemp),
-    floraCount: 540 + Math.floor(rng() * 200),
-    crystalCount: 185 + Math.floor(rng() * 65),
-    monolithCount: 14 + Math.floor(rng() * 5),
+    floraCount: 260 + Math.floor(rng() * 110),
+    crystalCount: 115 + Math.floor(rng() * 45),
+    monolithCount: 12 + Math.floor(rng() * 4),
   };
 }
 

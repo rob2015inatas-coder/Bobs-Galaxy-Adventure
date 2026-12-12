@@ -1411,7 +1411,7 @@ export const FlightHud: React.FC<FlightHudProps> = ({
               <Home className="w-4 h-4 text-sky-400" />
               <span>
                 {telemetry.insideHabPod
-                  ? 'Inside Habitation Pod (Movement Locked) — Press [E] to Exit'
+                  ? `Inside ${telemetry.insideHabPodName ?? 'Habitation Pod'} — Walk [WASD] · Press [E] to Exit`
                   : 'Enter Habitation Pod [E] (Shelter & Oxygen)'}
               </span>
             </button>
@@ -1419,16 +1419,6 @@ export const FlightHud: React.FC<FlightHudProps> = ({
         )}
 
         {/* BEGINNER-FRIENDLY VIRTUAL CONTROL PAD (Non-overlapping Center Slot) */}
-        {telemetry.insideHabPod ? (
-          <div
-            data-testid="pod-movement-lock-banner"
-            className="pointer-events-auto hidden lg:flex items-center gap-2 px-3.5 py-2 rounded-xl border border-sky-400/40 text-xs text-sky-200 shadow-2xl shrink-0 mx-auto"
-            style={{ backgroundColor: 'rgba(8, 22, 42, 0.92)' }}
-          >
-            <Home className="w-3.5 h-3.5 text-sky-400" />
-            <span>Movement Locked Inside Habitation Pod — Press [E] to Exit</span>
-          </div>
-        ) : (
         <div
           className="pointer-events-auto hidden lg:flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-white/20 shadow-2xl shrink-0 mx-auto"
           style={{ backgroundColor: 'rgba(8, 13, 25, 0.9)' }}
@@ -1552,7 +1542,6 @@ export const FlightHud: React.FC<FlightHudProps> = ({
             </>
           )}
         </div>
-        )}
 
         {/* Bottom-Right Resource Inventory */}
         <div

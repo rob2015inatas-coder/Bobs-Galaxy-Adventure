@@ -13,10 +13,10 @@ import {
   stepCreatureBehavior,
 } from './fauna';
 
-test('ANIMAL_SPECIES_CATALOG includes 52+ newly added distinct animal species across 11 body plans', () => {
-  assert.ok(NEW_ANIMAL_SPECIES_COUNT >= 52);
+test('ANIMAL_SPECIES_CATALOG includes 74+ newly added distinct animal species across 11 body plans', () => {
+  assert.ok(NEW_ANIMAL_SPECIES_COUNT >= 74);
   assert.equal(ANIMAL_SPECIES_CATALOG.length, BASELINE_SPECIES_COUNT + NEW_ANIMAL_SPECIES_COUNT);
-  assert.ok(ANIMAL_SPECIES_CATALOG.length >= 58);
+  assert.ok(ANIMAL_SPECIES_CATALOG.length >= 80);
 
   const ids = new Set(ANIMAL_SPECIES_CATALOG.map((s) => s.id));
   const names = new Set(ANIMAL_SPECIES_CATALOG.map((s) => s.name));

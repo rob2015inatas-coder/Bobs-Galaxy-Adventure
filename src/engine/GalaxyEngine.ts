@@ -222,6 +222,7 @@ export interface HudTelemetry {
   planetTeleporters: PlanetTeleporterEntry[];
   borderDistanceM: number;
   insideHabPod: boolean;
+  insideHabPodName: string | null;
   nearHabPod: boolean;
   minimap: MinimapSnapshot;
 }
@@ -668,22 +669,27 @@ export class GalaxyEngine {
     this.heldKeys.add(e.code);
 
     if (this.mode === 'playing') {
-      if (this.insideHabPod) {
-        if (e.code === 'KeyE' && !e.repeat) {
-          e.preventDefault();
-          this.toggleHabPodEntry();
-        }
-        return;
-      }
-
       if (e.code === 'Space' && !e.repeat) {
         e.preventDefault();
         this.triggerPulseScan();
       }
       if (e.code === 'KeyE' && !e.repeat) {
         e.preventDefault();
-        if (this.isLanded && this.hasNearestHabPodNearby(10.5)) {
+        if (this.insideHabPod) {
           this.toggleHabPodEntry();
+        } else if (this.isLanded) {
+          const nearestPodDist = this.getNearestHabPodDistance();
+          const shipDist = this.ship
+            ? Math.hypot(
+                this.explorerPos.x - this.ship.root.position.x,
+                this.explorerPos.z - this.ship.root.position.z,
+              )
+            : Infinity;
+          if (nearestPodDist < 9.5 && (nearestPodDist <= shipDist || shipDist >= 9.0)) {
+            this.toggleHabPodEntry();
+          } else {
+            this.toggleLanding();
+          }
         } else {
           this.toggleLanding();
         }
@@ -829,15 +835,20 @@ export class GalaxyEngine {
     this.pushTelemetryNow();
   }
 
-  public hasNearestHabPodNearby(maxDist: number): boolean {
-    if (!this.isLanded) return false;
+  private getNearestHabPodDistance(): number {
+    if (!this.isLanded) return Infinity;
+    let best = Infinity;
     for (const s of this.placedStructures) {
       if (isHabPodType(s.record.type)) {
         const d = Math.hypot(this.explorerPos.x - s.record.x, this.explorerPos.z - s.record.z);
-        if (d < maxDist) return true;
+        if (d < best) best = d;
       }
     }
-    return false;
+    return best;
+  }
+
+  public hasNearestHabPodNearby(maxDist: number): boolean {
+    return this.getNearestHabPodDistance() < maxDist;
   }
 
   public toggleHabPodEntry() {
@@ -846,14 +857,17 @@ export class GalaxyEngine {
       const pod =
         this.placedStructures.find((s) => s.record.id === this.insidePodId) ??
         this.placedStructures.find((s) => isHabPodType(s.record.type));
+      if (pod?.interior) {
+        pod.interior.interiorLight.visible = false;
+      }
       this.insideHabPod = false;
       this.insidePodId = null;
       if (pod) {
-        const outDist = 8.4;
+        const outDist = Math.max(7.4, STRUCTURE_COLLIDER_BOUNDS[pod.record.type].radius * 0.8 + 1.2);
         const ox = pod.record.x + Math.sin(pod.record.yaw) * outDist;
         const oz = pod.record.z + Math.cos(pod.record.yaw) * outDist;
         const oy = Math.max(
-          this.sampleTerrainHeight( ox, oz),
+          this.sampleTerrainHeight(ox, oz),
           samplePlanetSurfaceWaterY(this.currentPlanet, ox, oz),
         );
         this.explorerPos.set(ox, oy, oz);
@@ -866,7 +880,18 @@ export class GalaxyEngine {
       if (this.explorer) {
         this.explorer.root.position.copy(this.explorerPos);
         this.explorer.root.rotation.y = this.explorerYaw;
+        this.explorer.root.visible = true;
       }
+      this.camCurrentPos.set(
+        this.explorerPos.x + Math.sin(this.explorerYaw) * 5.2,
+        this.explorerPos.y + 2.45,
+        this.explorerPos.z + Math.cos(this.explorerYaw) * 5.2,
+      );
+      this.camCurrentLook.set(
+        this.explorerPos.x - Math.sin(this.explorerYaw) * 1.4,
+        this.explorerPos.y + 1.28,
+        this.explorerPos.z - Math.cos(this.explorerYaw) * 1.4,
+      );
       this.callbacks.onEventToast('Exited Habitation Pod', 'discovery');
       soundEngine.playUiClick(300);
       this.pushTelemetryNow();
@@ -888,20 +913,44 @@ export class GalaxyEngine {
         this.explorerSpeed = 0;
         this.explorerYawVel = 0;
         this.explorerVelY = 0;
+        this.explorerAirborne = false;
         this.pickaxeSwinging = false;
         this.heldKeys.clear();
         this.mouseFireHeld = false;
-        this.explorerPos.set(
-          nearestPod.record.x,
-          nearestPod.record.y + 0.45,
-          nearestPod.record.z,
-        );
+
+        const interior = nearestPod.interior;
+        const floorY = interior?.floorY ?? 0.52;
+        const lx = interior?.entryLocalX ?? 0;
+        const lz = interior?.entryLocalZ ?? 3.05;
+        const cy = Math.cos(nearestPod.record.yaw);
+        const sy = Math.sin(nearestPod.record.yaw);
+        const wx = nearestPod.record.x + lx * cy + lz * sy;
+        const wz = nearestPod.record.z - lx * sy + lz * cy;
+
+        this.explorerPos.set(wx, nearestPod.record.y + floorY, wz);
+        this.explorerYaw = nearestPod.record.yaw;
+        if (interior) {
+          interior.interiorLight.visible = true;
+        }
         if (this.explorer) {
           this.explorer.root.position.copy(this.explorerPos);
+          this.explorer.root.rotation.y = this.explorerYaw;
+          this.explorer.root.visible = true;
         }
+        // Snap camera cleanly inside the pod behind the astronaut so walls never occlude entry
+        this.camCurrentPos.set(
+          this.explorerPos.x + Math.sin(this.explorerYaw) * 1.15,
+          this.explorerPos.y + 2.15,
+          this.explorerPos.z + Math.cos(this.explorerYaw) * 1.15,
+        );
+        this.camCurrentLook.set(
+          this.explorerPos.x - Math.sin(this.explorerYaw) * 1.35,
+          this.explorerPos.y + 1.18,
+          this.explorerPos.z - Math.cos(this.explorerYaw) * 1.35,
+        );
         const podName = BUILDING_BLUEPRINTS[nearestPod.record.type].name;
         this.callbacks.onEventToast(
-          `Entered ${podName} — Movement locked. Press [E] again to exit.`,
+          `Entered ${podName} — Walk around [WASD] · Press [E] to exit.`,
           'discovery',
         );
         soundEngine.playUiClick(480);
@@ -1085,29 +1134,121 @@ export class GalaxyEngine {
   private updateExplorer(dt: number) {
     if (!this.isLanded || !this.explorer) return;
 
-    // Inside Habitation Pod: movement & actions are strictly locked until user presses E again
+    // Inside Habitation Pod: full interior walking & turning constrained within pod walls and furniture
     if (this.insideHabPod) {
-      this.explorerSpeed = 0;
-      this.explorerYawVel = 0;
-      this.explorerVelY = 0;
-      this.explorerWalkBlend = 0;
-      this.pickaxeSwinging = false;
-      this.miningBeamMesh.visible = false;
-      this.explorer.leftLeg.rotation.x = 0;
-      this.explorer.rightLeg.rotation.x = 0;
-      this.explorer.leftArm.rotation.x = 0;
-      this.explorer.rightArm.rotation.x = 0.28;
-      this.explorer.rightArm.rotation.z = -0.14;
-      this.explorer.bodyRig.position.y = 0;
-      this.explorer.bodyRig.rotation.set(0, 0, 0);
-      this.explorer.upperBodyGroup.position.y = 0.84;
-      this.explorer.upperBodyGroup.rotation.y = 0;
-      for (const flame of this.explorer.jetpackFlames) {
-        flame.scale.set(0.2, 0.1, 0.2);
+      const pod = this.placedStructures.find((s) => s.record.id === this.insidePodId);
+      if (!pod || !pod.interior) {
+        this.insideHabPod = false;
+        this.insidePodId = null;
+      } else {
+        const interior = pod.interior;
+        const isSprinting = this.heldKeys.has('KeyB') && this.boostEnergy > 4;
+        if (isSprinting) {
+          this.boostEnergy = Math.max(0, this.boostEnergy - dt * 12);
+        } else {
+          this.boostEnergy = Math.min(100, this.boostEnergy + dt * 20);
+        }
+
+        const turnRate = 3.6;
+        const moveFwd = this.heldKeys.has('KeyW') || this.heldKeys.has('ArrowUp');
+        const moveBack = this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown');
+        const turnLeft = this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft');
+        const turnRight = this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight');
+
+        let turnInput = 0;
+        if (turnLeft) turnInput += 1;
+        if (turnRight) turnInput -= 1;
+        this.explorerYawVel = THREE.MathUtils.damp(this.explorerYawVel, turnInput * turnRate, 13, dt);
+        this.explorerYaw += this.explorerYawVel * dt;
+
+        let moveDir = 0;
+        if (moveFwd) moveDir += 1;
+        if (moveBack) moveDir -= 1;
+
+        const walkSpeed = isSprinting ? 7.2 : 4.8;
+        this.explorerSpeed = THREE.MathUtils.damp(this.explorerSpeed, moveDir * walkSpeed, 12, dt);
+
+        if (Math.abs(this.explorerSpeed) > 0.03) {
+          _forward.set(-Math.sin(this.explorerYaw), 0, -Math.cos(this.explorerYaw));
+          this.explorerPos.addScaledVector(_forward, this.explorerSpeed * dt);
+        }
+
+        // Constrain explorer inside the pod's circular floor & around any central fixture
+        let dx = this.explorerPos.x - pod.record.x;
+        let dz = this.explorerPos.z - pod.record.z;
+        const radial = Math.hypot(dx, dz);
+        if (radial > interior.walkRadius) {
+          const scale = interior.walkRadius / radial;
+          dx *= scale;
+          dz *= scale;
+        }
+        if (interior.centerObstacleRadius > 0) {
+          const minCenterR = interior.centerObstacleRadius + 0.52;
+          const postR = Math.hypot(dx, dz);
+          if (postR < minCenterR) {
+            if (postR < 0.01) {
+              dx = 0;
+              dz = minCenterR;
+            } else {
+              const scale = minCenterR / postR;
+              dx *= scale;
+              dz *= scale;
+            }
+          }
+        }
+        this.explorerPos.set(pod.record.x + dx, pod.record.y + interior.floorY, pod.record.z + dz);
+        this.explorerVelY = 0;
+        this.explorerAirborne = false;
+        this.pickaxeSwinging = false;
+        this.miningBeamMesh.visible = false;
+
+        this.explorer.root.position.copy(this.explorerPos);
+        this.explorer.root.rotation.y = this.explorerYaw;
+
+        const speedMag = Math.abs(this.explorerSpeed);
+        const targetBlend = THREE.MathUtils.clamp(speedMag / 4.8, 0, 1.35);
+        this.explorerWalkBlend = THREE.MathUtils.damp(this.explorerWalkBlend, targetBlend, 11, dt);
+        const walkWeight = Math.min(1, this.explorerWalkBlend);
+        const sprintWeight = Math.max(0, this.explorerWalkBlend - 0.9) * 1.4;
+        const strideCycle = this.elapsed * (isSprinting ? 14.5 : 10.0);
+        const legSwing = Math.sin(strideCycle) * (0.58 * walkWeight + 0.14 * sprintWeight);
+        this.explorer.leftLeg.rotation.x = legSwing;
+        this.explorer.rightLeg.rotation.x = -legSwing;
+        this.explorer.leftArm.rotation.x = -legSwing * 0.78;
+        this.explorer.rightArm.rotation.x = 0.28 + legSwing * 0.35;
+        this.explorer.rightArm.rotation.z = -0.14;
+        this.explorer.bodyRig.position.y = Math.abs(Math.sin(strideCycle)) * 0.08 * walkWeight;
+        this.explorer.bodyRig.rotation.x = THREE.MathUtils.damp(
+          this.explorer.bodyRig.rotation.x,
+          moveDir > 0 ? -0.05 : moveDir < 0 ? 0.05 : 0,
+          9,
+          dt,
+        );
+        this.explorer.bodyRig.rotation.z = THREE.MathUtils.damp(
+          this.explorer.bodyRig.rotation.z,
+          -this.explorerYawVel * 0.03,
+          9,
+          dt,
+        );
+        this.explorer.upperBodyGroup.position.y = 0.84 + Math.sin(this.elapsed * 2.4) * 0.014 * (1 - walkWeight);
+        this.explorer.upperBodyGroup.rotation.y = -Math.sin(strideCycle) * 0.12 * walkWeight;
+        this.explorer.headGroup.rotation.y = THREE.MathUtils.damp(
+          this.explorer.headGroup.rotation.y,
+          walkWeight < 0.15 ? Math.sin(this.elapsed * 0.9) * 0.18 : -this.explorerYawVel * 0.08,
+          7,
+          dt,
+        );
+        this.explorer.headGroup.rotation.x = THREE.MathUtils.damp(
+          this.explorer.headGroup.rotation.x,
+          0.03 * walkWeight,
+          7,
+          dt,
+        );
+        for (const flame of this.explorer.jetpackFlames) {
+          flame.scale.set(0.2, 0.1, 0.2);
+        }
+        return;
       }
-      this.explorer.root.position.copy(this.explorerPos);
-      this.explorer.root.rotation.y = this.explorerYaw;
-      return;
     }
 
     // On foot: B sprints on ground, whereas Shift ALWAYS boots up the Jetpack for aerial flight!
@@ -1696,6 +1837,7 @@ export class GalaxyEngine {
       this.isLanded = false;
       if (this.explorer) this.explorer.root.visible = false;
       this.shipPos.set(padX, Math.max(padGroundY + 14, ty + 14), padZ);
+      this.shipYaw = 0;
       this.shipPitch = -0.04;
       this.shipRoll = 0;
       this.shipYawVel = 0;
@@ -1813,11 +1955,15 @@ export class GalaxyEngine {
 
     const anchor = this.isLanded ? this.explorerPos : this.shipPos;
     const yaw = this.isLanded ? this.explorerYaw : this.shipYaw;
-    const offsetDist = this.isLanded ? 6.5 : 10.5;
+    const colliderR = STRUCTURE_COLLIDER_BOUNDS[type].radius;
+    const offsetDist = this.isLanded ? Math.max(6.8, colliderR * 0.95 + 1.4) : Math.max(12.5, colliderR + 3.5);
+    if (!this.isLanded) {
+      this.crashCooldown = Math.max(this.crashCooldown, 1.1);
+    }
     const px = anchor.x - Math.sin(yaw) * offsetDist;
     const pz = anchor.z - Math.cos(yaw) * offsetDist;
     const py = Math.max(
-      this.sampleTerrainHeight( px, pz),
+      this.sampleTerrainHeight(px, pz),
       samplePlanetSurfaceWaterY(this.currentPlanet, px, pz) + 0.1,
     );
 
@@ -1873,6 +2019,22 @@ export class GalaxyEngine {
     if (idx === -1) return false;
     const target = this.placedStructures[idx];
     const { type, x, y, z } = target.record;
+
+    if (this.insideHabPod && this.insidePodId === id) {
+      this.insideHabPod = false;
+      this.insidePodId = null;
+      const safeY = Math.max(
+        this.sampleTerrainHeight(this.explorerPos.x, this.explorerPos.z),
+        samplePlanetSurfaceWaterY(this.currentPlanet, this.explorerPos.x, this.explorerPos.z),
+      );
+      this.explorerPos.y = safeY;
+      this.explorerVelY = 0;
+      this.explorerAirborne = false;
+      if (this.explorer) {
+        this.explorer.root.position.copy(this.explorerPos);
+        this.explorer.root.visible = this.isLanded;
+      }
+    }
 
     this.buildingGroup.remove(target.group);
     target.dispose();
@@ -3334,6 +3496,9 @@ export class GalaxyEngine {
         }
       } else if (isHabPodType(st)) {
         if (s.animPart) s.animPart.rotation.y += dt * 0.8;
+        if (s.interior?.interiorAnimPart) {
+          s.interior.interiorAnimPart.rotation.y += dt * 1.1;
+        }
         if (st === 'bio_hab_pod') bioPlanterCount++;
         if (st === 'science_hab_pod') refineryCount++;
         if (st === 'command_hab_pod') passiveUnitOutpostCount++;
@@ -5586,9 +5751,11 @@ export class GalaxyEngine {
         ? 86
         : this.flightPhase === 'entry'
           ? 74
-          : isBoosting
-            ? 73
-            : 62;
+          : this.insideHabPod
+            ? 72
+            : isBoosting
+              ? 73
+              : 62;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 7, dt);
       this.camera.updateProjectionMatrix();
@@ -5630,6 +5797,59 @@ export class GalaxyEngine {
     }
 
     if (this.isLanded && this.mode === 'playing') {
+      const insidePod =
+        this.insideHabPod && this.insidePodId
+          ? this.placedStructures.find((s) => s.record.id === this.insidePodId)
+          : undefined;
+      if (insidePod?.interior) {
+        const interior = insidePod.interior;
+        const desiredDist = 2.85;
+        const shoulderOffset = 0.56;
+        let camX =
+          this.explorerPos.x +
+          Math.sin(this.explorerYaw) * desiredDist +
+          Math.cos(this.explorerYaw) * shoulderOffset;
+        let camZ =
+          this.explorerPos.z +
+          Math.cos(this.explorerYaw) * desiredDist -
+          Math.sin(this.explorerYaw) * shoulderOffset;
+        const maxCamR = interior.walkRadius + 0.72;
+        const camDx = camX - insidePod.record.x;
+        const camDz = camZ - insidePod.record.z;
+        const camR = Math.hypot(camDx, camDz);
+        if (camR > maxCamR) {
+          const s = maxCamR / camR;
+          camX = insidePod.record.x + camDx * s;
+          camZ = insidePod.record.z + camDz * s;
+        }
+        const horizToPlayer = Math.hypot(
+          camX - this.explorerPos.x,
+          camZ - this.explorerPos.z,
+        );
+        const camHeight = horizToPlayer < 1.65 ? 2.24 : 1.92;
+        _desiredCamPos.set(
+          camX,
+          insidePod.record.y + interior.floorY + camHeight,
+          camZ,
+        );
+        _lookTarget.set(
+          this.explorerPos.x -
+            Math.sin(this.explorerYaw) * 1.6 +
+            Math.cos(this.explorerYaw) * 0.28,
+          insidePod.record.y + interior.floorY + 1.24,
+          this.explorerPos.z -
+            Math.cos(this.explorerYaw) * 1.6 -
+            Math.sin(this.explorerYaw) * 0.28,
+        );
+        const posAlpha = 1 - Math.exp(-11 * dt);
+        const lookAlpha = 1 - Math.exp(-13 * dt);
+        this.camCurrentPos.lerp(_desiredCamPos, posAlpha);
+        this.camCurrentLook.lerp(_lookTarget, lookAlpha);
+        this.camera.position.copy(this.camCurrentPos);
+        this.camera.lookAt(this.camCurrentLook);
+        return;
+      }
+
       _desiredCamPos.set(
         this.explorerPos.x + Math.sin(this.explorerYaw) * 5.2,
         this.explorerPos.y + 2.45,
@@ -6028,7 +6248,12 @@ export class GalaxyEngine {
       planetTeleporters: loadAllPlanetTeleporters(),
       borderDistanceM,
       insideHabPod: this.insideHabPod,
-      nearHabPod: this.hasNearestHabPodNearby(10.5),
+      insideHabPodName: (() => {
+        if (!this.insideHabPod || !this.insidePodId) return null;
+        const pod = this.placedStructures.find((s) => s.record.id === this.insidePodId);
+        return pod ? BUILDING_BLUEPRINTS[pod.record.type].name : 'Habitation Pod';
+      })(),
+      nearHabPod: this.hasNearestHabPodNearby(9.5),
       minimap,
     });
   }
