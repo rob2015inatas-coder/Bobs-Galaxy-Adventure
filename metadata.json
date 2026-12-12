@@ -1,0 +1,6 @@
+{
+  "name": "Bob's Galaxy Adventure",
+  "description": "A procedural 3D space exploration adventure featuring endless alien planets, pulse scanning, resource mining, and full starship customization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
